@@ -30,22 +30,16 @@ Trenutni release: vidi `upstream/VERSION`.
    bun run secrets                     # nova instalacija
    bun run secrets --from old/.env     # prenos postojeće: zadržava sve tajne koje postoje u old/.env
    ```
-   Izlaz nalepi u Coolify → Environment Variables → **Developer view**. Tajne nemaju default
-   (`${ANON_KEY:?}` …): Coolify ih označava kao obavezne, a deploy pada dok neka nedostaje.
-   Upstream demo ključevi iz `.env.example` se nigde ne koriste.
-   | Varijabla | Napomena |
-   |---|---|
-   | `POSTGRES_PASSWORD` | lozinka za sve interne role. Posle prvog starta je u bazi, pa se ne menja samo u env-u |
-   | `JWT_SECRET`, `ANON_KEY`, `SERVICE_ROLE_KEY` | ključevi su HS256 JWT-ovi potpisani sa `JWT_SECRET` |
-   | `DASHBOARD_USERNAME`, `DASHBOARD_PASSWORD` | Studio basic auth |
-   | `SECRET_KEY_BASE`, `VAULT_ENC_KEY` (32 znaka), `PG_META_CRYPTO_KEY` | Realtime/Supavisor/Studio |
-   | `S3_PROTOCOL_ACCESS_KEY_ID`, `S3_PROTOCOL_ACCESS_KEY_SECRET` | Storage S3 protokol endpoint |
+   Izlaz unesi u Coolify → Environment Variables → **Developer view**. Developer view zamenjuje ceo
+   sadržaj, pa **ostale redove ostavi**. Obriši samo prazne redove tajni (Coolify ih ređa na vrh) i na
+   njihovo mesto nalepi izlaz. Tajne nemaju default (`${ANON_KEY:?}` …): Coolify ih označava kao
+   obavezne, a deploy pada dok neka nedostaje.
 3. **Domeni** samo na `api-gw` (ostali servisi ne treba da budu javni). Vidi „Domeni: API i Studio“ dole.
-   Ostala podešavanja: `SITE_URL`, `ADDITIONAL_REDIRECT_URLS`, `SMTP_*`, `DISABLE_SIGNUP`,
-   `ENABLE_PHONE_SIGNUP`…, a Storage na R2 (opciono) je opisan dole.
-4. **Deploy.** Svi servisi treba da budu healthy (prvi start baze traje ~30 s).
-5. **Backup:** odmah podesi po `docs/BACKUP.md` (najvažnije: **Backup all databases** + sačuvaj pgsodium ključ).
-6. Studio: `https://<studio domen>/`, basic auth je `DASHBOARD_USERNAME` / `DASHBOARD_PASSWORD`.
+4. **Ostale varijable:** Coolify ih napravi sam, sa podrazumevanim vrednostima, kad sačuvaš compose.
+   Promeni one označene kao obavezne u [Varijable](#varijable) (`SITE_URL`, SMTP…), a ostale po potrebi.
+5. **Deploy.** Svi servisi treba da budu healthy (prvi start baze traje ~30 s).
+6. **Backup:** odmah podesi po `docs/BACKUP.md` (najvažnije: **Backup all databases** + sačuvaj pgsodium ključ).
+7. Studio: `https://<studio domen>/`, basic auth je `DASHBOARD_USERNAME` / `DASHBOARD_PASSWORD`.
 
 ### Domeni: API i Studio
 
@@ -67,19 +61,115 @@ aplikacije ostane javan.
   Traefik IP allowlist. Basic auth ostaje kao drugi sloj.
 - Prelazak sa jednog na dva domena: dodaj domen + `STUDIO_HOST`, pa Redeploy. Podaci se ne diraju.
 
-### Storage na Cloudflare R2 / S3
+## Varijable
 
-| Varijabla                                     | R2                                                                                                    |
-| --------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `STORAGE_BACKEND`                             | `s3`                                                                                                  |
-| `GLOBAL_S3_BUCKET`                            | ime bucketa                                                                                           |
-| `GLOBAL_S3_ENDPOINT`                          | `https://<account-id>.r2.cloudflarestorage.com`                                                       |
-| `REGION`                                      | `auto`                                                                                                |
-| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | R2 API token                                                                                          |
-| `TUS_ALLOW_S3_TAGS`                           | `false` (R2 ne podržava `x-amz-tagging`, bez ovoga resumable upload pada)                             |
-| `STORAGE_TENANT_ID`                           | ostavi `stub`, osim kad prenosiš objekte iz instance sa drugim tenant-om (prefiks ključeva u bucketu) |
+Sve varijable koje compose koristi, po oblastima. **Obavezno** znači da podrazumevana vrednost nije
+upotrebljiva u produkciji. ⚠ znači: posle prvog starta ne menjati bez posebnog postupka.
+
+### Tajne (`bun run secrets`)
+
+| Varijabla                       | Obavezno     | Opis                                                                                                                                                                           |
+| ------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POSTGRES_PASSWORD` ⚠          | **obavezno** | Lozinka za `supabase_admin`, `postgres` i interne role (`authenticator`, `supabase_auth_admin`, …). Upisuje se u bazu pri prvom startu, pa promena samo u env-u lomi konekcije |
+| `JWT_SECRET` ⚠                 | **obavezno** | HS256 secret za sve tokene. Promena poništava `ANON_KEY`, `SERVICE_ROLE_KEY` i sve sesije                                                                                      |
+| `ANON_KEY`                      | **obavezno** | Javni API ključ (JWT, role `anon`), potpisan sa `JWT_SECRET`. Ide u frontend                                                                                                   |
+| `SERVICE_ROLE_KEY`              | **obavezno** | Admin API ključ (JWT, role `service_role`), zaobilazi RLS. Samo na serveru                                                                                                     |
+| `DASHBOARD_USERNAME`            | **obavezno** | Studio basic auth: korisničko ime                                                                                                                                              |
+| `DASHBOARD_PASSWORD`            | **obavezno** | Studio basic auth: lozinka                                                                                                                                                     |
+| `SECRET_KEY_BASE`               | **obavezno** | Ključ za potpisivanje u Realtime-u i Supavisor-u (64 znaka)                                                                                                                    |
+| `VAULT_ENC_KEY` ⚠              | **obavezno** | Supavisor šifruje svoje podatke o tenantima, tačno 32 znaka                                                                                                                    |
+| `PG_META_CRYPTO_KEY`            | **obavezno** | Ključ kojim Studio/postgres-meta šifruje podatke o konekciji                                                                                                                   |
+| `S3_PROTOCOL_ACCESS_KEY_ID`     | **obavezno** | Access key za Storage **S3 protokol** endpoint (`/storage/v1/s3`). Nije R2 ključ                                                                                               |
+| `S3_PROTOCOL_ACCESS_KEY_SECRET` | **obavezno** | Secret za S3 protokol endpoint                                                                                                                                                 |
+
+### Domen i Studio
+
+| Varijabla                               | Obavezno     | Default                | Opis                                                                                                           |
+| --------------------------------------- | ------------ | ---------------------- | -------------------------------------------------------------------------------------------------------------- |
+| domeni na `api-gw` (Coolify UI, ne env) | **obavezno** | Coolify auto domen     | `https://sb.example.com[,https://studio.example.com]`: API domen prvi, bez `/` na kraju                        |
+| `SERVICE_URL_API_GW`                    | ne menjati   | iz domena              | Coolify ga računa iz prvog domena. Iz njega se izvode `SUPABASE_PUBLIC_URL` i `API_EXTERNAL_URL` (`…/auth/v1`) |
+| `STUDIO_HOST`                           | opciono      | prazno                 | Host za Studio (npr. `studio.example.com`). Prazno = Studio na API domenu. Vidi „Domeni: API i Studio“         |
+| `STUDIO_DEFAULT_ORGANIZATION`           | opciono      | `Default Organization` | Naziv organizacije u Studiju                                                                                   |
+| `STUDIO_DEFAULT_PROJECT`                | opciono      | `Default Project`      | Naziv projekta u Studiju                                                                                       |
+| `OPENAI_API_KEY`                        | opciono      | prazno                 | Za AI asistenta u Studio SQL editoru                                                                           |
+
+### Auth
+
+| Varijabla                  | Obavezno     | Default                 | Opis                                                                                                               |
+| -------------------------- | ------------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `SITE_URL`                 | **obavezno** | `http://localhost:3000` | URL aplikacije. Na njega Auth vraća korisnika posle potvrde mejla, magic linka i reset-a lozinke                   |
+| `ADDITIONAL_REDIRECT_URLS` | opciono      | prazno                  | Dozvoljeni dodatni redirect URL-ovi, odvojeni zarezom (npr. `https://app.example.com/**,http://localhost:5173/**`) |
+| `DISABLE_SIGNUP`           | opciono      | `false`                 | `true` = samo admin pravi korisnike (`auth.admin.createUser`)                                                      |
+| `ENABLE_EMAIL_SIGNUP`      | opciono      | `true`                  | Prijava/registracija email + lozinka                                                                               |
+| `ENABLE_EMAIL_AUTOCONFIRM` | opciono      | `false`                 | `true` = nalog je aktivan bez potvrde mejla                                                                        |
+| `ENABLE_ANONYMOUS_USERS`   | opciono      | `false`                 | Anonimni korisnici (`signInAnonymously`)                                                                           |
+| `ENABLE_PHONE_SIGNUP`      | opciono      | `true`                  | Prijava telefonom. Bez SMS providera postavi `false`                                                               |
+| `ENABLE_PHONE_AUTOCONFIRM` | opciono      | `true`                  | Telefon bez SMS potvrde                                                                                            |
+| `JWT_EXPIRY`               | opciono      | `3600`                  | Trajanje access tokena u sekundama                                                                                 |
+
+### Mail (SMTP)
+
+Bez ovoga Auth ne šalje mejlove: potvrdu, reset lozinke, pozivnice, magic link.
+
+| Varijabla                                                               | Obavezno     | Default                      | Opis                                                                   |
+| ----------------------------------------------------------------------- | ------------ | ---------------------------- | ---------------------------------------------------------------------- |
+| `SMTP_HOST`                                                             | **obavezno** | `supabase-mail` (ne postoji) | SMTP server (npr. `smtp.resend.com`)                                   |
+| `SMTP_PORT`                                                             | **obavezno** | `2500`                       | `587` (STARTTLS) ili `465` (TLS)                                       |
+| `SMTP_USER`                                                             | **obavezno** | `fake_mail_user`             | SMTP korisnik (Resend: `resend`)                                       |
+| `SMTP_PASS`                                                             | **obavezno** | `fake_mail_password`         | SMTP lozinka / API ključ                                               |
+| `SMTP_ADMIN_EMAIL`                                                      | **obavezno** | `admin@example.com`          | Adresa pošiljaoca (From)                                               |
+| `SMTP_SENDER_NAME`                                                      | opciono      | `fake_sender`                | Ime pošiljaoca                                                         |
+| `MAILER_URLPATHS_CONFIRMATION`, `_INVITE`, `_RECOVERY`, `_EMAIL_CHANGE` | opciono      | `/auth/v1/verify`            | Putanje linkova u mejlovima. Menjaju se samo uz custom verify stranicu |
+
+### Storage / S3 (Cloudflare R2)
+
+Podrazumevano se fajlovi čuvaju lokalno (`storage-data` volumen). Za R2:
+
+| Varijabla                    | Obavezno | Default | R2 vrednost / opis                                                                                   |
+| ---------------------------- | -------- | ------- | ---------------------------------------------------------------------------------------------------- |
+| `STORAGE_BACKEND`            | opciono  | `file`  | `s3` za R2/S3                                                                                        |
+| `GLOBAL_S3_BUCKET`           | za S3    | `stub`  | Ime bucketa (kod `file` je to ime direktorijuma)                                                     |
+| `GLOBAL_S3_ENDPOINT`         | za S3    | prazno  | `https://<account-id>.r2.cloudflarestorage.com`                                                      |
+| `REGION`                     | za S3    | `stub`  | `auto`                                                                                               |
+| `AWS_ACCESS_KEY_ID`          | za S3    | prazno  | R2 API token: Access Key ID                                                                          |
+| `AWS_SECRET_ACCESS_KEY`      | za S3    | prazno  | R2 API token: Secret Access Key                                                                      |
+| `TUS_ALLOW_S3_TAGS`          | za R2    | `true`  | `false`: R2 ne podržava `x-amz-tagging`, bez ovoga resumable upload pada                             |
+| `GLOBAL_S3_PROTOCOL`         | opciono  | `https` | Protokol do S3 endpointa                                                                             |
+| `GLOBAL_S3_FORCE_PATH_STYLE` | opciono  | `true`  | Path-style adrese (potrebno za R2/MinIO)                                                             |
+| `STORAGE_TENANT_ID` ⚠       | opciono  | `stub`  | Prefiks ključeva u bucketu. Ostavi `stub`, osim pri prenosu objekata iz instance sa drugim tenant-om |
+| `IMGPROXY_AUTO_WEBP`         | opciono  | `true`  | Image transformacije vraćaju WebP kad ga browser podržava                                            |
 
 Objekti u bucketu nisu u DB backup-u. Za njih podesi R2 replikaciju ili `rclone sync` u drugi bucket.
+
+### Data API (PostgREST)
+
+| Varijabla                    | Obavezno | Default                 | Opis                                             |
+| ---------------------------- | -------- | ----------------------- | ------------------------------------------------ |
+| `PGRST_DB_SCHEMAS`           | opciono  | `public,graphql_public` | Šeme izložene kroz `/rest/v1` (i u Studiju)      |
+| `PGRST_DB_MAX_ROWS`          | opciono  | `1000`                  | Najveći broj redova po odgovoru                  |
+| `PGRST_DB_EXTRA_SEARCH_PATH` | opciono  | `public`                | Dodatni `search_path` (npr. `public,extensions`) |
+
+### Pooler (Supavisor)
+
+| Varijabla                  | Obavezno | Default   | Opis                                                                 |
+| -------------------------- | -------- | --------- | -------------------------------------------------------------------- |
+| `POOLER_TENANT_ID`         | opciono  | `default` | Deo korisničkog imena pri konekciji kroz pooler: `postgres.<tenant>` |
+| `POOLER_DEFAULT_POOL_SIZE` | opciono  | `20`      | Konekcije ka bazi po korisniku/bazi                                  |
+| `POOLER_MAX_CLIENT_CONN`   | opciono  | `100`     | Najviše klijentskih konekcija                                        |
+| `POOLER_DB_POOL_SIZE`      | opciono  | `5`       | Supavisor-ove interne konekcije (metapodaci)                         |
+
+### Realtime
+
+| Varijabla                | Obavezno | Default            | Opis                                                                                                |
+| ------------------------ | -------- | ------------------ | --------------------------------------------------------------------------------------------------- |
+| `REALTIME_REGION`        | opciono  | `us-east-1`        | Workaround iz 0.8.3 changelog-a (bez njega se povremeno gube Postgres Changes događaji). Ne menjati |
+| `REALTIME_DB_ENC_KEY` ⚠ | opciono  | `supabaserealtime` | Šifruje kredencijale tenant-a u `_realtime`. Promena posle prvog starta lomi Realtime               |
+
+### Novi API ključevi (nepodržano u ovom template-u)
+
+`SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `ANON_KEY_ASYMMETRIC` i `SERVICE_ROLE_KEY_ASYMMETRIC`
+**ostavi prazne**. Template radi u legacy HS256 režimu (`ANON_KEY` / `SERVICE_ROLE_KEY`). Prelazak na
+`sb_` ključeve i asimetrični JWT zahteva izmenu render-a (JWKS za Auth, PostgREST i Storage).
 
 ### Direktan pristup bazi
 
@@ -102,5 +192,4 @@ Detalji: `docs/UPGRADE.md`. Kad se promeni Coolify ili upstream struktura: `docs
 
 - Edge Functions (Coolify servis nema način da deployuje kod funkcija).
 - Logs/Analytics (Logflare + Vector). Ni upstream ih ne uključuje podrazumevano.
-- Asimetrični JWT ključevi / `sb_` publishable i secret ključevi. Varijable postoje (prazne); uključivanje
-  ide po upstream vodiču `self-hosted-auth-keys`.
+- Asimetrični JWT ključevi / `sb_` publishable i secret ključevi (vidi „Novi API ključevi“).
