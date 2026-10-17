@@ -17,7 +17,8 @@
  *  4. Envoy reaches Realtime by service name: upstream relies on `container_name:
  *     realtime-dev.supabase-realtime` for DNS. The Host header is still rewritten to
  *     `realtime-dev.supabase-realtime`, so Realtime's tenant id stays `realtime-dev`.
- *  5. Secrets and URLs come from Coolify magic variables (generated on first save, editable).
+ *  5. Secrets keep their upstream names and are required (`${NAME:?}`, from `bun run secrets`);
+ *     public URLs derive from the Coolify domain (SERVICE_URL_API_GW).
  *  6. Edge Functions dropped (no code deployment story in a Coolify service).
  *  7. Storage backend is env-driven (file by default, any S3/R2 via variables).
  *  8. Optional separate Studio domain (STUDIO_HOST): Envoy serves Studio only on that host, so
@@ -26,6 +27,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
 import YAML from 'yaml';
+import { SECRETS } from './secrets-spec';
 
 const ROOT = join(import.meta.dir, '..');
 
@@ -51,21 +53,13 @@ const DIR_VOLUMES: Record<string, string | null> = {
 	'./volumes/functions': null // Studio's read-only view of Edge Functions; dropped with functions
 };
 
-/** Upstream variable → Coolify magic variable (generated once, editable in the Coolify UI). */
-const SECRET_VARS: Record<string, string> = {
-	POSTGRES_PASSWORD: 'SERVICE_PASSWORD_POSTGRES',
-	JWT_SECRET: 'SERVICE_PASSWORD_JWT',
-	// Coolify signs these HS256 JWTs with SERVICE_PASSWORD_JWT (role anon / service_role)
-	ANON_KEY: 'SERVICE_SUPABASEANON_KEY',
-	SERVICE_ROLE_KEY: 'SERVICE_SUPABASESERVICE_KEY',
-	DASHBOARD_USERNAME: 'SERVICE_USER_ADMIN',
-	DASHBOARD_PASSWORD: 'SERVICE_PASSWORD_ADMIN',
-	SECRET_KEY_BASE: 'SERVICE_PASSWORD_64_SECRETKEYBASE',
-	VAULT_ENC_KEY: 'SERVICE_PASSWORD_VAULTENC', // Supavisor needs exactly 32 characters
-	PG_META_CRYPTO_KEY: 'SERVICE_PASSWORD_PGMETACRYPTO',
-	S3_PROTOCOL_ACCESS_KEY_ID: 'SERVICE_HEX_32_S3PROTOCOLID',
-	S3_PROTOCOL_ACCESS_KEY_SECRET: 'SERVICE_HEX_64_S3PROTOCOLSECRET'
-};
+/**
+ * Secrets keep their upstream names and have no default: `${NAME:?}` makes Coolify mark them
+ * required and makes `docker compose` refuse to start while one is empty (upstream's
+ * .env.example values are public demo keys). Generate them with `bun run secrets`.
+ * (No message after `:?`: Coolify would store the message as the variable's value.)
+ */
+const REQUIRED_SECRETS: string[] = Object.keys(SECRETS);
 
 /** Coolify routes the service domain to api-gw:8000 and exposes it as SERVICE_URL_API_GW. */
 const PUBLIC_URL = '${SERVICE_URL_API_GW}';
@@ -162,8 +156,8 @@ const EXTRA_ENV: Record<string, Record<string, string | null>> = {
 		GLOBAL_S3_ENDPOINT: '${GLOBAL_S3_ENDPOINT:-}',
 		GLOBAL_S3_PROTOCOL: '${GLOBAL_S3_PROTOCOL:-https}',
 		GLOBAL_S3_FORCE_PATH_STYLE: '${GLOBAL_S3_FORCE_PATH_STYLE:-true}',
-		AWS_ACCESS_KEY_ID: '${S3_BACKEND_ACCESS_KEY_ID:-}',
-		AWS_SECRET_ACCESS_KEY: '${S3_BACKEND_SECRET_ACCESS_KEY:-}',
+		AWS_ACCESS_KEY_ID: '${AWS_ACCESS_KEY_ID:-}',
+		AWS_SECRET_ACCESS_KEY: '${AWS_SECRET_ACCESS_KEY:-}',
 		// Cloudflare R2 does not implement x-amz-tagging; set to "false" for R2
 		TUS_ALLOW_S3_TAGS: '${TUS_ALLOW_S3_TAGS:-true}'
 	},
@@ -242,7 +236,7 @@ function rewriteExpression(expr: string): string {
 	const match = expr.match(/^([A-Za-z0-9_]+)(?:(:?[-?])([\s\S]*))?$/);
 	if (!match) fail(`cannot parse variable expression \${${expr}}`);
 	const [, name, op, rest] = match;
-	if (name in SECRET_VARS) return `\${${SECRET_VARS[name]}}`;
+	if (REQUIRED_SECRETS.includes(name)) return `\${${name}:?}`;
 	if (name in DERIVED_VARS) return DERIVED_VARS[name];
 	if (name in LITERAL_VARS) return LITERAL_VARS[name];
 	if (COLLAPSE_TO_DEFAULT.has(name)) return rewriteVars(rest ?? '');
@@ -344,23 +338,6 @@ for (const serviceName of Object.keys(EXTRA_ENV)) {
 }
 
 const services = rewriteDeep(compose.services) as Record<string, Service>;
-
-// Coolify generates magic variables in order of appearance and signs SERVICE_SUPABASE* keys with
-// SERVICE_PASSWORD_JWT; if the JWT secret does not exist yet the key is stored empty for good.
-for (const service of Object.values(services)) {
-	const env = Object.entries(service.environment ?? {});
-	const usesJwt = ([, v]: [string, unknown]) => String(v).includes('SERVICE_PASSWORD_JWT');
-	service.environment = Object.fromEntries([
-		...env.filter(usesJwt),
-		...env.filter((e) => !usesJwt(e))
-	]);
-}
-const firstMagic = Object.values(services)
-	.flatMap((s) => Object.values(s.environment ?? {}).map(String))
-	.find((v) => /SERVICE_(PASSWORD_JWT|SUPABASE)/.test(v));
-if (!firstMagic?.includes('SERVICE_PASSWORD_JWT')) {
-	fail('SERVICE_PASSWORD_JWT must be referenced before SERVICE_SUPABASE* keys');
-}
 
 const version = readFileSync(join(upstreamDir, 'VERSION'), 'utf8').trim();
 const output: Compose = { services, volumes: namedVolumes, configs };

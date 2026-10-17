@@ -23,8 +23,8 @@ const env = Object.fromEntries(
 		.map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)])
 );
 const URL_ = env.SERVICE_URL_API_GW;
-const ANON = env.SERVICE_SUPABASEANON_KEY;
-const SERVICE = env.SERVICE_SUPABASESERVICE_KEY;
+const ANON = env.ANON_KEY;
+const SERVICE = env.SERVICE_ROLE_KEY;
 const USER = { email: 'e2e@example.com', password: 'E2e-password-123' };
 const FILE_BODY = 'hello object from e2e';
 const SECRET = 'e2e-vault-secret';
@@ -171,7 +171,7 @@ const secret = await sql(`select decrypted_secret from vault.decrypted_secrets w
 check('vault secret decrypts', secret === SECRET, secret);
 check('realtime websocket join', await realtimeJoin());
 // Studio: on every host when STUDIO_HOST is empty, otherwise only on STUDIO_HOST.
-const BASIC = `Basic ${btoa(`${env.SERVICE_USER_ADMIN}:${env.SERVICE_PASSWORD_ADMIN}`)}`;
+const BASIC = `Basic ${btoa(`${env.DASHBOARD_USERNAME}:${env.DASHBOARD_PASSWORD}`)}`;
 function studioFetch(path: string, opts: { host?: string; auth?: boolean } = {}) {
 	const headers: Record<string, string> = {};
 	if (opts.host) headers.Host = opts.host;

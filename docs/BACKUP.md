@@ -37,8 +37,8 @@ Važi i za vraćanje u isti servis (gubitak podataka) i za novi servis/server.
 
 1. Preuzmi željeni `pg-dump-all-*.gz` iz R2 na Coolify server.
 2. Ako je servis **novi**: deploy-uj ga jednom (da Coolify napravi volumene), a pre toga u env upiši
-   **iste** vrednosti kao izvorni servis za `SERVICE_PASSWORD_POSTGRES`, `SERVICE_PASSWORD_JWT`,
-   `SERVICE_SUPABASEANON_KEY` i `SERVICE_SUPABASESERVICE_KEY`. Lozinke rola dolaze iz dump-a i moraju
+   **iste** vrednosti kao izvorni servis za `POSTGRES_PASSWORD`, `JWT_SECRET`, `ANON_KEY` i
+   `SERVICE_ROLE_KEY` (`bun run secrets --from <izvorni .env>`). Lozinke rola dolaze iz dump-a i moraju
    se slagati sa env-om.
 3. **Stop** servisa u Coolify-ju.
 4. Imena volumena: `docker volume ls | grep <service-uuid>` (`<uuid>_db-data`, `<uuid>_db-config`).

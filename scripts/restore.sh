@@ -155,5 +155,5 @@ if [ -n "$UNEXPECTED" ]; then
 	exit 2
 fi
 rm -f "$ERRORS"
-log "done. Role passwords now match the SOURCE instance: SERVICE_PASSWORD_POSTGRES (and the JWT"
-log "secret/keys) in Coolify must equal the source values before you start the service."
+log "done. Role passwords now match the SOURCE instance: POSTGRES_PASSWORD (and JWT_SECRET,"
+log "ANON_KEY, SERVICE_ROLE_KEY) in Coolify must equal the source values before you start the service."

@@ -13,6 +13,7 @@ SMTP, Storage/R2).
 upstream/                       zvanični supabase/docker na tagu (ne menja se ručno), VERSION
 src/fetch-upstream.ts           preuzima release u upstream/ i ispisuje ručne korake iz upgrades.json
 src/render.ts                   upstream → Coolify (sve adaptacije na jednom mestu)
+src/secrets.ts                  generiše tajne (standardni Supabase nazivi) za Coolify env
 dist/docker-compose.coolify.yml ovo se lepi u Coolify
 scripts/restore.sh              restore Coolify „Backup all databases“ dump-a
 test/e2e.sh                     deploy → upgrade → backup → restore → provera, lokalno u Docker-u
@@ -24,18 +25,27 @@ Trenutni release: vidi `upstream/VERSION`.
 ## Novi projekat
 
 1. Coolify → **+ New Resource → Docker Compose Empty** → nalepi `dist/docker-compose.coolify.yml` → Save.
-2. **Pre prvog deploy-a**, u Environment Variables:
-   - **Domeni** (samo na `api-gw`, ostali servisi ne treba da budu javni). Vidi „Domeni: API i Studio“ dole.
-   - **Proveri da `SERVICE_SUPABASEANON_KEY` i `SERVICE_SUPABASESERVICE_KEY` nisu prazni** (Coolify ih
-     potpisuje sa `SERVICE_PASSWORD_JWT`).
-   - `SITE_URL`, `ADDITIONAL_REDIRECT_URLS`, `SMTP_*`, `DISABLE_SIGNUP`, `ENABLE_PHONE_SIGNUP`…
-   - Storage na R2 (opciono): vidi dole.
-   - Prenos postojeće instalacije: pre prvog deploy-a upiši **stare** vrednosti za
-     `SERVICE_PASSWORD_POSTGRES`, `SERVICE_PASSWORD_JWT`, `SERVICE_SUPABASEANON_KEY` i
-     `SERVICE_SUPABASESERVICE_KEY`, da postojeći klijenti i tokeni nastave da rade.
-3. **Deploy.** Svi servisi treba da budu healthy (prvi start baze traje ~30 s).
-4. **Backup:** odmah podesi po `docs/BACKUP.md` (najvažnije: **Backup all databases** + sačuvaj pgsodium ključ).
-5. Studio: `https://<studio domen>/`, basic auth je `SERVICE_USER_ADMIN` / `SERVICE_PASSWORD_ADMIN`.
+2. **Tajne** (standardni Supabase nazivi, isti kao u upstream `.env`):
+   ```bash
+   bun run secrets                     # nova instalacija
+   bun run secrets --from old/.env     # prenos postojeće: zadržava sve tajne koje postoje u old/.env
+   ```
+   Izlaz nalepi u Coolify → Environment Variables → **Developer view**. Tajne nemaju default
+   (`${ANON_KEY:?}` …): Coolify ih označava kao obavezne, a deploy pada dok neka nedostaje.
+   Upstream demo ključevi iz `.env.example` se nigde ne koriste.
+   | Varijabla | Napomena |
+   |---|---|
+   | `POSTGRES_PASSWORD` | lozinka za sve interne role. Posle prvog starta je u bazi, pa se ne menja samo u env-u |
+   | `JWT_SECRET`, `ANON_KEY`, `SERVICE_ROLE_KEY` | ključevi su HS256 JWT-ovi potpisani sa `JWT_SECRET` |
+   | `DASHBOARD_USERNAME`, `DASHBOARD_PASSWORD` | Studio basic auth |
+   | `SECRET_KEY_BASE`, `VAULT_ENC_KEY` (32 znaka), `PG_META_CRYPTO_KEY` | Realtime/Supavisor/Studio |
+   | `S3_PROTOCOL_ACCESS_KEY_ID`, `S3_PROTOCOL_ACCESS_KEY_SECRET` | Storage S3 protokol endpoint |
+3. **Domeni** samo na `api-gw` (ostali servisi ne treba da budu javni). Vidi „Domeni: API i Studio“ dole.
+   Ostala podešavanja: `SITE_URL`, `ADDITIONAL_REDIRECT_URLS`, `SMTP_*`, `DISABLE_SIGNUP`,
+   `ENABLE_PHONE_SIGNUP`…, a Storage na R2 (opciono) je opisan dole.
+4. **Deploy.** Svi servisi treba da budu healthy (prvi start baze traje ~30 s).
+5. **Backup:** odmah podesi po `docs/BACKUP.md` (najvažnije: **Backup all databases** + sačuvaj pgsodium ključ).
+6. Studio: `https://<studio domen>/`, basic auth je `DASHBOARD_USERNAME` / `DASHBOARD_PASSWORD`.
 
 ### Domeni: API i Studio
 
@@ -59,15 +69,15 @@ aplikacije ostane javan.
 
 ### Storage na Cloudflare R2 / S3
 
-| Varijabla                                                   | R2                                                                                                    |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `STORAGE_BACKEND`                                           | `s3`                                                                                                  |
-| `GLOBAL_S3_BUCKET`                                          | ime bucketa                                                                                           |
-| `GLOBAL_S3_ENDPOINT`                                        | `https://<account-id>.r2.cloudflarestorage.com`                                                       |
-| `REGION`                                                    | `auto`                                                                                                |
-| `S3_BACKEND_ACCESS_KEY_ID` / `S3_BACKEND_SECRET_ACCESS_KEY` | R2 API token                                                                                          |
-| `TUS_ALLOW_S3_TAGS`                                         | `false` (R2 ne podržava `x-amz-tagging`, bez ovoga resumable upload pada)                             |
-| `STORAGE_TENANT_ID`                                         | ostavi `stub`, osim kad prenosiš objekte iz instance sa drugim tenant-om (prefiks ključeva u bucketu) |
+| Varijabla                                     | R2                                                                                                    |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `STORAGE_BACKEND`                             | `s3`                                                                                                  |
+| `GLOBAL_S3_BUCKET`                            | ime bucketa                                                                                           |
+| `GLOBAL_S3_ENDPOINT`                          | `https://<account-id>.r2.cloudflarestorage.com`                                                       |
+| `REGION`                                      | `auto`                                                                                                |
+| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | R2 API token                                                                                          |
+| `TUS_ALLOW_S3_TAGS`                           | `false` (R2 ne podržava `x-amz-tagging`, bez ovoga resumable upload pada)                             |
+| `STORAGE_TENANT_ID`                           | ostavi `stub`, osim kad prenosiš objekte iz instance sa drugim tenant-om (prefiks ključeva u bucketu) |
 
 Objekti u bucketu nisu u DB backup-u. Za njih podesi R2 replikaciju ili `rclone sync` u drugi bucket.
 
