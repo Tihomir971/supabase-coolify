@@ -64,6 +64,7 @@ services:
       DASHBOARD_USERNAME: ${SERVICE_USER_ADMIN}
       DASHBOARD_PASSWORD: ${SERVICE_PASSWORD_ADMIN}
       SERVICE_URL_API_GW_8000: null
+      STUDIO_HOST: ${STUDIO_HOST:-}
     entrypoint:
       - /bin/sh
       - /docker-entrypoint.sh
@@ -1297,6 +1298,11 @@ configs:
 
                             - match:
                                 prefix: /
+                                headers:
+                                  - name: ':authority'
+                                    string_match:
+                                      safe_regex:
+                                        regex: '$${STUDIO_HOST_REGEX}'
                               route:
                                 cluster: studio
                                 timeout: 30s
@@ -1893,6 +1899,15 @@ configs:
       PASSWORD_HASH=$$(printf '%s' "$${DASHBOARD_PASSWORD}" | openssl sha1 -binary | openssl base64)
       DASHBOARD_BASIC_AUTH="$${DASHBOARD_USERNAME}:{SHA}$${PASSWORD_HASH}"
 
+      # supabase-coolify: Studio host (empty = any host, i.e. single-domain mode).
+      # Accepts "studio.example.com" or "https://studio.example.com/"; port is optional.
+      STUDIO_HOST=$$(printf '%s' "$${STUDIO_HOST:-}" | sed -E 's#^[a-z]+://##; s#[/:].*$$##')
+      if [ -n "$$STUDIO_HOST" ]; then
+        STUDIO_HOST_REGEX="$$(printf '%s' "$$STUDIO_HOST" | sed 's/[.]/[.]/g')(:[0-9]+)?"
+      else
+        STUDIO_HOST_REGEX='.*'
+      fi
+
       echo "Generating Envoy configuration..."
 
       # Process the lds.yaml template with environment variables using sed
@@ -1905,6 +1920,7 @@ configs:
           -e "s|\$${SUPABASE_SECRET_KEY}|$${SUPABASE_SECRET_KEY}|g" \
           -e "s|\$${SUPABASE_PUBLIC_URL}|$${SUPABASE_PUBLIC_URL}|g" \
           -e "s|\$${DASHBOARD_BASIC_AUTH}|$${DASHBOARD_BASIC_AUTH}|g" \
+          -e "s|\$${STUDIO_HOST_REGEX}|$${STUDIO_HOST_REGEX}|g" \
           /etc/envoy/lds.template.yaml > /etc/envoy/lds.yaml
 
       if [ -n "$$SUPABASE_SECRET_KEY" ] && \

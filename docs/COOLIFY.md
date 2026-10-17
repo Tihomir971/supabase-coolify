@@ -35,7 +35,19 @@ proveri ovu listu.
 | `JWT_JWKS`                                  | izostavljeno                                                      | legacy HS256 režim; asimetrične ključeve uključiti posebno                                                             |
 | ostale                                      | `${VAR:-default iz upstream .env.example}`                        | vidljive i izmenljive u Coolify UI                                                                                     |
 
-Dodato preko upstream-a (env, podrazumevano isto ponašanje):
+**Više domena:** kad `api-gw` ima više domena (zarezom), Coolify u `SERVICE_URL_API_GW` upisuje
+**prvi** (`firstDomainFromList`, `bootstrap/helpers/services.php` → `updateCompose`). Zato API domen
+ide prvi, a Studio host se zadaje posebno (`STUDIO_HOST`).
+
+**Studio host:** render patchuje Envoy:
+
+- `lds.template.yaml`: catch-all Studio ruta (`prefix: /` → `cluster: studio`) dobija
+  `:authority` match sa `safe_regex` `${STUDIO_HOST_REGEX}`;
+- `docker-entrypoint.sh`: iz `STUDIO_HOST` pravi regex, sa tačkama kao `[.]` (bez backslash-eva, jer
+  vrednost ide kao sed replacement) i opcionim portom. Kad je `STUDIO_HOST` prazan, regex je `.*`
+  (jedan domen, upstream ponašanje).
+
+Dodato preko upstream-a (env, podrazumevano isto ponašanje): `STUDIO_HOST` (api-gw),
 `STORAGE_BACKEND`, `GLOBAL_S3_ENDPOINT`, `GLOBAL_S3_PROTOCOL`, `GLOBAL_S3_FORCE_PATH_STYLE`,
 `S3_BACKEND_ACCESS_KEY_ID`, `S3_BACKEND_SECRET_ACCESS_KEY`, `TUS_ALLOW_S3_TAGS` (storage) i
 `REALTIME_REGION` (workaround iz 0.8.3 changelog-a).

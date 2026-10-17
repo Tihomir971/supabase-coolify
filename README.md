@@ -25,8 +25,7 @@ Trenutni release: vidi `upstream/VERSION`.
 
 1. Coolify → **+ New Resource → Docker Compose Empty** → nalepi `dist/docker-compose.coolify.yml` → Save.
 2. **Pre prvog deploy-a**, u Environment Variables:
-   - **Domen:** na `api-gw` servisu postavi domen (npr. `https://sb.example.com`). Iz njega se izvode
-     `SERVICE_URL_API_GW`, `API_EXTERNAL_URL` i Studio URL. Ostali servisi ne treba da budu javni.
+   - **Domeni** (samo na `api-gw`, ostali servisi ne treba da budu javni). Vidi „Domeni: API i Studio“ dole.
    - **Proveri da `SERVICE_SUPABASEANON_KEY` i `SERVICE_SUPABASESERVICE_KEY` nisu prazni** (Coolify ih
      potpisuje sa `SERVICE_PASSWORD_JWT`).
    - `SITE_URL`, `ADDITIONAL_REDIRECT_URLS`, `SMTP_*`, `DISABLE_SIGNUP`, `ENABLE_PHONE_SIGNUP`…
@@ -36,7 +35,27 @@ Trenutni release: vidi `upstream/VERSION`.
      `SERVICE_SUPABASESERVICE_KEY`, da postojeći klijenti i tokeni nastave da rade.
 3. **Deploy.** Svi servisi treba da budu healthy (prvi start baze traje ~30 s).
 4. **Backup:** odmah podesi po `docs/BACKUP.md` (najvažnije: **Backup all databases** + sačuvaj pgsodium ključ).
-5. Studio: `https://<domen>/`, basic auth je `SERVICE_USER_ADMIN` / `SERVICE_PASSWORD_ADMIN`.
+5. Studio: `https://<studio domen>/`, basic auth je `SERVICE_USER_ADMIN` / `SERVICE_PASSWORD_ADMIN`.
+
+### Domeni: API i Studio
+
+Preporuka su **odvojeni domeni**. Studio ima punu kontrolu nad bazom i jedino ga štiti basic auth.
+Na posebnom domenu možeš ga staviti iza Cloudflare Access-a ili IP allowlist-e, a da API za
+aplikacije ostane javan.
+
+|                          | Domeni na `api-gw` (Coolify, zarezom)                                   | `STUDIO_HOST`        |
+| ------------------------ | ----------------------------------------------------------------------- | -------------------- |
+| **Odvojeni (preporuka)** | `https://sb.example.com,https://studio.example.com`: **API domen prvi** | `studio.example.com` |
+| Jedan domen              | `https://sb.example.com`                                                | prazno               |
+
+- Coolify upisuje **prvi** domen sa liste u `SERVICE_URL_API_GW`. Iz njega se izvode `SUPABASE_PUBLIC_URL`,
+  `API_EXTERNAL_URL` i linkovi u mejlovima. Zato je API domen prvi.
+- Sa `STUDIO_HOST`, Envoy servira Studio **samo na tom hostu**, a na API domenu Studio putanje dobijaju 403 (`RBAC: access denied`, globalni RBAC filter iz upstream-a).
+  API rute (`/auth/v1`, `/rest/v1`, `/storage/v1`, `/realtime/v1`…) rade na oba hosta, pa Studio ne treba ništa posebno.
+- `STUDIO_HOST` prima i `https://studio.example.com/` (šema, port i putanja se odbacuju).
+- Zaštita Studio domena: Cloudflare Access aplikacija za ceo `studio.example.com` (preporuka) ili
+  Traefik IP allowlist. Basic auth ostaje kao drugi sloj.
+- Prelazak sa jednog na dva domena: dodaj domen + `STUDIO_HOST`, pa Redeploy. Podaci se ne diraju.
 
 ### Storage na Cloudflare R2 / S3
 

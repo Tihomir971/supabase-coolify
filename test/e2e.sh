@@ -2,8 +2,8 @@
 # End-to-end test of the rendered Coolify compose, run with plain Docker the way Coolify runs it
 # (`up -d --remove-orphans --force-recreate`, Coolify-style .env):
 #
-#   1. deploy FROM_TAG (default: the release before upstream/), seed data
-#   2. upgrade to upstream/ (the release in this repo), verify
+#   1. deploy FROM_TAG (default: the release before upstream/), single domain, seed data
+#   2. upgrade to upstream/ (the release in this repo) and split the Studio domain, verify
 #   3. back up exactly like Coolify "Backup all databases" (pg_dumpall as POSTGRES_USER from the
 #      container env), save the pgsodium key
 #   4. delete the db volumes, restore with scripts/restore.sh, verify again
@@ -70,7 +70,11 @@ step "deploy $FROM_TAG"
 deploy "$WORK/from.yml"
 bun test/smoke.ts seed "$WORK/.env" "$PROJECT"
 
-step "upgrade to $(cut -d' ' -f1 upstream/VERSION)"
+# From here on: split domains (API on localhost, Studio only on STUDIO_HOST). Also covers
+# switching an existing single-domain deployment to split mode.
+echo "STUDIO_HOST=studio.localhost" >>"$WORK/.env"
+
+step "upgrade to $(cut -d' ' -f1 upstream/VERSION) + split Studio domain"
 deploy "$WORK/to.yml"
 bun test/smoke.ts verify "$WORK/.env" "$PROJECT"
 

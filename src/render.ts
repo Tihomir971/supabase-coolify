@@ -20,6 +20,8 @@
  *  5. Secrets and URLs come from Coolify magic variables (generated on first save, editable).
  *  6. Edge Functions dropped (no code deployment story in a Coolify service).
  *  7. Storage backend is env-driven (file by default, any S3/R2 via variables).
+ *  8. Optional separate Studio domain (STUDIO_HOST): Envoy serves Studio only on that host, so
+ *     the dashboard can sit behind Cloudflare Access while the API domain stays public.
  */
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
@@ -95,13 +97,66 @@ const DEFAULT_OVERRIDES: Record<string, string> = {
 const FILE_PATCHES: Record<string, { from: string; to: string; count: number }[]> = {
 	'volumes/api/envoy/cds.yaml': [
 		{ from: 'address: realtime-dev.supabase-realtime', to: 'address: realtime', count: 1 }
+	],
+	// Studio only on STUDIO_HOST: its catch-all route also matches on the Host header, so on the
+	// API domain Studio paths match no route (upstream's RBAC filter answers 403) while every API
+	// route keeps working on both hosts.
+	'volumes/api/envoy/lds.template.yaml': [
+		{
+			from: [
+				'                      - match:',
+				'                          prefix: /',
+				'                        route:',
+				'                          cluster: studio'
+			].join('\n'),
+			to: [
+				'                      - match:',
+				'                          prefix: /',
+				'                          headers:',
+				"                            - name: ':authority'",
+				'                              string_match:',
+				'                                safe_regex:',
+				"                                  regex: '${STUDIO_HOST_REGEX}'",
+				'                        route:',
+				'                          cluster: studio'
+			].join('\n'),
+			count: 1
+		}
+	],
+	'volumes/api/envoy/docker-entrypoint.sh': [
+		{
+			from: 'echo "Generating Envoy configuration..."',
+			to: [
+				'# supabase-coolify: Studio host (empty = any host, i.e. single-domain mode).',
+				'# Accepts "studio.example.com" or "https://studio.example.com/"; port is optional.',
+				"STUDIO_HOST=$(printf '%s' \"${STUDIO_HOST:-}\" | sed -E 's#^[a-z]+://##; s#[/:].*$##')",
+				'if [ -n "$STUDIO_HOST" ]; then',
+				// dots as [.]: no backslashes, since this value is itself a sed replacement below
+				'  STUDIO_HOST_REGEX="$(printf \'%s\' "$STUDIO_HOST" | sed \'s/[.]/[.]/g\')(:[0-9]+)?"',
+				'else',
+				"  STUDIO_HOST_REGEX='.*'",
+				'fi',
+				'',
+				'echo "Generating Envoy configuration..."'
+			].join('\n'),
+			count: 1
+		},
+		{
+			from: '    -e "s|\\${DASHBOARD_BASIC_AUTH}|${DASHBOARD_BASIC_AUTH}|g" \\',
+			to: [
+				'    -e "s|\\${DASHBOARD_BASIC_AUTH}|${DASHBOARD_BASIC_AUTH}|g" \\',
+				'    -e "s|\\${STUDIO_HOST_REGEX}|${STUDIO_HOST_REGEX}|g" \\'
+			].join('\n'),
+			count: 1
+		}
 	]
 };
 
 /** Extra environment per service (key order matters only for readability). */
 const EXTRA_ENV: Record<string, Record<string, string | null>> = {
 	// Tells Coolify which service/port gets the domain; the value would be a path prefix.
-	'api-gw': { SERVICE_URL_API_GW_8000: null },
+	// With two domains on api-gw, Coolify sets SERVICE_URL_API_GW to the FIRST one (API).
+	'api-gw': { SERVICE_URL_API_GW_8000: null, STUDIO_HOST: '${STUDIO_HOST:-}' },
 	storage: {
 		STORAGE_BACKEND: '${STORAGE_BACKEND:-file}',
 		GLOBAL_S3_ENDPOINT: '${GLOBAL_S3_ENDPOINT:-}',

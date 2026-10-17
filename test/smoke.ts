@@ -170,18 +170,47 @@ check('public object download', (await object.text()) === FILE_BODY, String(obje
 const secret = await sql(`select decrypted_secret from vault.decrypted_secrets where name = 'e2e'`);
 check('vault secret decrypts', secret === SECRET, secret);
 check('realtime websocket join', await realtimeJoin());
-const studioNoAuth = await fetch(`${URL_}/`, { redirect: 'manual' });
-const studio = await fetch(`${URL_}/`, {
-	redirect: 'manual',
-	headers: {
-		Authorization: `Basic ${btoa(`${env.SERVICE_USER_ADMIN}:${env.SERVICE_PASSWORD_ADMIN}`)}`
-	}
-});
+// Studio: on every host when STUDIO_HOST is empty, otherwise only on STUDIO_HOST.
+const BASIC = `Basic ${btoa(`${env.SERVICE_USER_ADMIN}:${env.SERVICE_PASSWORD_ADMIN}`)}`;
+function studioFetch(path: string, opts: { host?: string; auth?: boolean } = {}) {
+	const headers: Record<string, string> = {};
+	if (opts.host) headers.Host = opts.host;
+	if (opts.auth) headers.Authorization = BASIC;
+	return fetch(`${URL_}${path}`, { redirect: 'manual', headers });
+}
+const studioHost = env.STUDIO_HOST || undefined;
+const noAuth = await studioFetch('/', { host: studioHost });
+const withAuth = await studioFetch('/', { host: studioHost, auth: true });
 check(
-	'studio basic auth',
-	studioNoAuth.status === 401 && studio.status < 400,
-	`${studioNoAuth.status}/${studio.status}`
+	`studio basic auth${studioHost ? ` on ${studioHost}` : ''}`,
+	noAuth.status === 401 && withAuth.status < 400,
+	`${noAuth.status}/${withAuth.status}`
 );
+// Studio's own server routes reach postgres-meta (the dashboard's table editor path).
+const tables = await studioFetch('/api/platform/pg-meta/default/tables?included_schemas=public', {
+	host: studioHost,
+	auth: true
+});
+const tablesText = await tables.text();
+check(
+	'studio reads tables via pg-meta',
+	tables.status === 200 && tablesText.includes('e2e_notes'),
+	`${tables.status} ${tablesText.slice(0, 200)}`
+);
+if (studioHost) {
+	const withPort = await studioFetch('/', { host: `${studioHost}:443`, auth: true });
+	check('studio host with explicit port', withPort.status < 400, String(withPort.status));
+	// No route matches → upstream's global RBAC filter answers 403 "RBAC: access denied".
+	const onApi = await studioFetch('/project/default', { auth: true });
+	const onApiText = await onApi.text();
+	check(
+		'no studio on API domain',
+		[403, 404].includes(onApi.status) && !onApiText.includes('<html'),
+		`${onApi.status} ${onApiText.slice(0, 80)}`
+	);
+	const restOnApi = await api('/rest/v1/e2e_notes?select=body');
+	check('API routes still on API domain', restOnApi.status === 200, restOnApi.text);
+}
 
 if (failures > 0) {
 	console.error(`${failures} check(s) failed`);
