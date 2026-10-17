@@ -42,7 +42,7 @@ ide prvi, a Studio host se zadaje posebno (`STUDIO_HOST`).
 Dodato preko upstream-a (env, podrazumevano isto ponašanje): `STUDIO_HOST` (api-gw),
 `STORAGE_BACKEND`, `GLOBAL_S3_ENDPOINT`, `GLOBAL_S3_PROTOCOL`, `GLOBAL_S3_FORCE_PATH_STYLE`,
 `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `TUS_ALLOW_S3_TAGS` (storage) i
-`REALTIME_REGION` (workaround iz 0.8.3 changelog-a).
+`REALTIME_REGION` (privremeni workaround iz 0.8.3 changelog-a, realtime#2289; vidi `docs/UPGRADE.md`).
 
 ## Šta nije pokriveno
 

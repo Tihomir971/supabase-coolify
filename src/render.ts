@@ -161,7 +161,9 @@ const EXTRA_ENV: Record<string, Record<string, string | null>> = {
 		// Cloudflare R2 does not implement x-amz-tagging; set to "false" for R2
 		TUS_ALLOW_S3_TAGS: '${TUS_ALLOW_S3_TAGS:-true}'
 	},
-	// 0.8.3 CHANGELOG workaround: Postgres Changes may be missed every 10 minutes without it
+	// TEMPORARY (0.8.3 CHANGELOG known issue, supabase/realtime#2289): without it Realtime restarts
+	// replication every 10 minutes and drops Postgres Changes. Remove once the upstream fix ships
+	// (checked on every upgrade, see docs/UPGRADE.md).
 	realtime: { REGION: '${REALTIME_REGION:-us-east-1}' },
 	// Coolify's backup job reads POSTGRES_USER from the container env and dumps as that user.
 	// The image already defaults to supabase_admin (the only superuser); pin it so backups keep

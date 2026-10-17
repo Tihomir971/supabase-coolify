@@ -49,6 +49,12 @@ Commit: `upgrade supabase self-hosted vA → vB` (`upstream/`, `dist/`, eventual
 - Vraćanje starog compose-a **ne vraća bazu**. Auth/Storage/Realtime migracije su već izvršene, a neke su jednosmerne.
 - Pravi rollback: stari compose + restore backup-a iz koraka 2.1 (`docs/BACKUP.md`).
 
+## Privremeni workaround-i (proveri pri svakom upgrade-u)
+
+| Workaround                                                    | Gde                                    | Ukloni kad                                                                                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `REGION: ${REALTIME_REGION:-us-east-1}` na `realtime` servisu | `EXTRA_ENV.realtime` u `src/render.ts` | [supabase/realtime#2289](https://github.com/supabase/realtime/issues/2289) je zatvoren **i** nova Realtime verzija sa ispravkom je u `upstream/docker-compose.yml` (vidi `upstream/CHANGELOG.md`, sekcija Realtime). Posle uklanjanja obriši `REALTIME_REGION` iz README-a i proveri `bash test/e2e.sh` (realtime websocket join) |
+
 ## Šta se ne ažurira samo
 
 - **DB init skripte** (`/docker-entrypoint-initdb.d`) rade samo nad praznim volumenom. Ako changelog

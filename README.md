@@ -160,10 +160,10 @@ Objekti u bucketu nisu u DB backup-u. Za njih podesi R2 replikaciju ili `rclone 
 
 ### Realtime
 
-| Varijabla                | Obavezno | Default            | Opis                                                                                                |
-| ------------------------ | -------- | ------------------ | --------------------------------------------------------------------------------------------------- |
-| `REALTIME_REGION`        | opciono  | `us-east-1`        | Workaround iz 0.8.3 changelog-a (bez njega se povremeno gube Postgres Changes događaji). Ne menjati |
-| `REALTIME_DB_ENC_KEY` ⚠ | opciono  | `supabaserealtime` | Šifruje kredencijale tenant-a u `_realtime`. Promena posle prvog starta lomi Realtime               |
+| Varijabla                | Obavezno | Default            | Opis                                                                                                                                                                                                                                                                                                                  |
+| ------------------------ | -------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `REALTIME_REGION`        | opciono  | `us-east-1`        | **Privremeni workaround** iz 0.8.3 changelog-a ([realtime#2289](https://github.com/supabase/realtime/issues/2289)): bez njega Realtime na svakih 10 min restartuje replikaciju i gubi Postgres Changes događaje. Oznaka, ne lokacija servera: ostavi `us-east-1`. Uklanja se iz render-a kad upstream objavi ispravku |
+| `REALTIME_DB_ENC_KEY` ⚠ | opciono  | `supabaserealtime` | Šifruje kredencijale tenant-a u `_realtime`. Promena posle prvog starta lomi Realtime                                                                                                                                                                                                                                 |
 
 ### Novi API ključevi (nepodržano u ovom template-u)
 
