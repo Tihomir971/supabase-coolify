@@ -1,0 +1,5 @@
+node_modules/
+test/.work/
+*.env
+!.env.example
+test-e2e.log
