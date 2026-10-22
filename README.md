@@ -151,6 +151,8 @@ Objekti u bucketu nisu u DB backup-u. Za njih podesi R2 replikaciju ili `rclone 
 | `PGRST_DB_MAX_ROWS`          | opciono  | `1000`                  | Najveći broj redova po odgovoru                  |
 | `PGRST_DB_EXTRA_SEARCH_PATH` | opciono  | `public`                | Dodatni `search_path` (npr. `public,extensions`) |
 
+Dodatna šema (npr. `cms_api` za assistant hub): `PGRST_DB_SCHEMAS=public,graphql_public,cms_api`, pa restart `rest` i `studio`. `public` ostaje prva (default šema klijenata). Šema mora da postoji **pre** restarta i ne sme da se obriše dok je u listi: šema koja ne postoji obara ceo PostgREST (503 `PGRST002` na svaki zahtev, ne samo za tu šemu; provereno na v14.18). Isto važi za restore backup-a iz vremena pre te šeme. Klijent bira šemu header-om `Accept-Profile` (GET) / `Content-Profile` (POST), u supabase-js `.schema('cms_api')`.
+
 ### Pooler (Supavisor)
 
 | Varijabla                  | Obavezno | Default   | Opis                                                                 |
