@@ -161,6 +161,12 @@ const EXTRA_ENV: Record<string, Record<string, string | null>> = {
 		// Cloudflare R2 does not implement x-amz-tagging; set to "false" for R2
 		TUS_ALLOW_S3_TAGS: '${TUS_ALLOW_S3_TAGS:-true}'
 	},
+	// Custom access token hook (upstream has it only as a comment). Off unless a project sets both;
+	// ENABLED defaults to an explicit "false" rather than an empty value (it is a boolean).
+	auth: {
+		GOTRUE_HOOK_CUSTOM_ACCESS_TOKEN_ENABLED: '${CUSTOM_ACCESS_TOKEN_HOOK_ENABLED:-false}',
+		GOTRUE_HOOK_CUSTOM_ACCESS_TOKEN_URI: '${CUSTOM_ACCESS_TOKEN_HOOK_URI:-}'
+	},
 	// TEMPORARY (0.8.3 CHANGELOG known issue, supabase/realtime#2289): without it Realtime restarts
 	// replication every 10 minutes and drops Postgres Changes. Remove once the upstream fix ships
 	// (checked on every upgrade, see docs/UPGRADE.md).
