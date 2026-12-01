@@ -14,9 +14,9 @@
  *  2. Directory bind mounts → named volumes (Coolify-managed, survive redeploys).
  *  3. `container_name`, `ports` and network aliases removed: Coolify sets its own container
  *     names, ignores aliases and routes traffic through its proxy.
- *  4. Envoy reaches Realtime by service name: upstream relies on `container_name:
- *     realtime-dev.supabase-realtime` for DNS. The Host header is still rewritten to
- *     `realtime-dev.supabase-realtime`, so Realtime's tenant id stays `realtime-dev`.
+ *  4. Envoy reaches Realtime by service name (upstream does too since 0.8.6; older releases
+ *     relied on `container_name: realtime-dev.supabase-realtime`). The Host header is still
+ *     rewritten to `realtime-dev.supabase-realtime`, so Realtime's tenant id stays `realtime-dev`.
  *  5. Secrets keep their upstream names and are required (`${NAME:?}`, from `bun run secrets`);
  *     public URLs derive from the Coolify domain (SERVICE_URL_API_GW).
  *  6. Edge Functions dropped (no code deployment story in a Coolify service).
@@ -87,10 +87,21 @@ const DEFAULT_OVERRIDES: Record<string, string> = {
 	POOLER_TENANT_ID: 'default'
 };
 
-/** Exact text replacements in mounted files; each must match exactly `count` times. */
-const FILE_PATCHES: Record<string, { from: string; to: string; count: number }[]> = {
+/**
+ * Exact text replacements in mounted files; each must match exactly `count` times.
+ * `legacy: true` marks a patch upstream has since adopted: it may also match 0 times, so the e2e
+ * test can still render the older release that production upgrades from.
+ */
+type FilePatch = { from: string; to: string; count: number; legacy?: true };
+const FILE_PATCHES: Record<string, FilePatch[]> = {
+	// Upstream uses the service name since 0.8.6; releases before it need the patch.
 	'volumes/api/envoy/cds.yaml': [
-		{ from: 'address: realtime-dev.supabase-realtime', to: 'address: realtime', count: 1 }
+		{
+			from: 'address: realtime-dev.supabase-realtime',
+			to: 'address: realtime',
+			count: 1,
+			legacy: true
+		}
 	],
 	// Studio only on STUDIO_HOST: its catch-all route also matches on the Host header, so on the
 	// API domain Studio paths match no route (upstream's RBAC filter answers 403) while every API
@@ -154,7 +165,6 @@ const EXTRA_ENV: Record<string, Record<string, string | null>> = {
 	storage: {
 		STORAGE_BACKEND: '${STORAGE_BACKEND:-file}',
 		GLOBAL_S3_ENDPOINT: '${GLOBAL_S3_ENDPOINT:-}',
-		GLOBAL_S3_PROTOCOL: '${GLOBAL_S3_PROTOCOL:-https}',
 		GLOBAL_S3_FORCE_PATH_STYLE: '${GLOBAL_S3_FORCE_PATH_STYLE:-true}',
 		AWS_ACCESS_KEY_ID: '${AWS_ACCESS_KEY_ID:-}',
 		AWS_SECRET_ACCESS_KEY: '${AWS_SECRET_ACCESS_KEY:-}',
@@ -167,10 +177,6 @@ const EXTRA_ENV: Record<string, Record<string, string | null>> = {
 		GOTRUE_HOOK_CUSTOM_ACCESS_TOKEN_ENABLED: '${CUSTOM_ACCESS_TOKEN_HOOK_ENABLED:-false}',
 		GOTRUE_HOOK_CUSTOM_ACCESS_TOKEN_URI: '${CUSTOM_ACCESS_TOKEN_HOOK_URI:-}'
 	},
-	// TEMPORARY (0.8.3 CHANGELOG known issue, supabase/realtime#2289): without it Realtime restarts
-	// replication every 10 minutes and drops Postgres Changes. Remove once the upstream fix ships
-	// (checked on every upgrade, see docs/UPGRADE.md).
-	realtime: { REGION: '${REALTIME_REGION:-us-east-1}' },
 	// Coolify's backup job reads POSTGRES_USER from the container env and dumps as that user.
 	// The image already defaults to supabase_admin (the only superuser); pin it so backups keep
 	// running as superuser (`postgres` cannot read every Supabase-managed schema).
@@ -267,7 +273,7 @@ function readMountedFile(relative: string): string {
 	let content = readFileSync(join(upstreamDir, relative), 'utf8');
 	for (const patch of FILE_PATCHES[relative] ?? []) {
 		const count = content.split(patch.from).length - 1;
-		if (count !== patch.count) {
+		if (count !== patch.count && !(patch.legacy && count === 0)) {
 			fail(
 				`patch for ${relative} expected ${patch.count} match(es) of "${patch.from}", got ${count}`
 			);

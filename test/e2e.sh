@@ -8,7 +8,7 @@
 #      container env), save the pgsodium key
 #   4. delete the db volumes, restore with scripts/restore.sh, verify again
 #
-#   bash test/e2e.sh                       # FROM_TAG=self-hosted/v0.8.2
+#   bash test/e2e.sh                       # FROM_TAG=self-hosted/v0.8.3
 #   FROM_TAG=self-hosted/v0.8.1 bash test/e2e.sh
 #   KEEP=1 bash test/e2e.sh                # leave the stack running afterwards
 set -euo pipefail
@@ -19,7 +19,7 @@ ROOT="$(cd "$(dirname "$0")/.." && (pwd -W 2>/dev/null || pwd))"
 WORK="$ROOT/test/.work"
 PROJECT=sbe2e
 PORT="${PORT:-18000}"
-FROM_TAG="${FROM_TAG:-self-hosted/v0.8.2}"
+FROM_TAG="${FROM_TAG:-self-hosted/v0.8.3}"
 
 step() { printf '\n\033[1;34m== %s\033[0m\n' "$*"; }
 compose() {

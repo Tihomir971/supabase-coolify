@@ -26,7 +26,7 @@ upstream je promenio nešto što adaptiramo. Prilagodi tabelu u `src/render.ts`,
 
 ```bash
 bash test/e2e.sh        # FROM_TAG = release koji je trenutno u produkciji
-FROM_TAG=self-hosted/v0.8.2 bash test/e2e.sh
+FROM_TAG=self-hosted/v0.8.3 bash test/e2e.sh
 ```
 
 Test podiže stari release, puni podatke, radi upgrade kao Coolify (`--force-recreate`), a zatim
@@ -51,9 +51,7 @@ Commit: `upgrade supabase self-hosted vA → vB` (`upstream/`, `dist/`, eventual
 
 ## Privremeni workaround-i (proveri pri svakom upgrade-u)
 
-| Workaround                                                    | Gde                                    | Ukloni kad                                                                                                                                                                                                                                                                                                                        |
-| ------------------------------------------------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `REGION: ${REALTIME_REGION:-us-east-1}` na `realtime` servisu | `EXTRA_ENV.realtime` u `src/render.ts` | [supabase/realtime#2289](https://github.com/supabase/realtime/issues/2289) je zatvoren **i** nova Realtime verzija sa ispravkom je u `upstream/docker-compose.yml` (vidi `upstream/CHANGELOG.md`, sekcija Realtime). Posle uklanjanja obriši `REALTIME_REGION` iz README-a i proveri `bash test/e2e.sh` (realtime websocket join) |
+Trenutno nema. Kad ga dodaš (u `src/render.ts`), upiši ovde gde je i kada se uklanja.
 
 ## Šta se ne ažurira samo
 
@@ -63,3 +61,6 @@ Commit: `upgrade supabase self-hosted vA → vB` (`upstream/`, `dist/`, eventual
 - **Ekstenzije**: posle upgrade-a image-a proveri
   `select name, installed_version, default_version from pg_available_extensions where installed_version <> default_version;`
   i po potrebi uradi `alter extension ... update`.
+- **Realtime tenant** se pri svakom startu pravi iznova iz env-a (`SEED_SELF_HOST`, vidi README, Realtime).
+  Ručne izmene u `_realtime.tenants` ne preživljavaju upgrade ni restart. Pri upgrade-u pogledaj da li
+  seed (`priv/repo/seeds.exs` u Realtime-u) ili `upstream/CONFIG.md` dobija env za `private_only`.

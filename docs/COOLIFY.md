@@ -1,7 +1,7 @@
 # Coolify: kako radi i zašto je render takav
 
 Ovde su ponašanja Coolify-ja (v4) od kojih zavisi template, sa mestom u izvornom kodu.
-Proveravano na `coollabsio/coolify` grani `v4.x`, oktobar 2026. Ako se Coolify promeni, prvo
+Proveravano na `coollabsio/coolify` grani `v4.x`, oktobar 2026 (grana je od tada spojena u `main`). Ako se Coolify promeni, prvo
 proveri ovu listu.
 
 | #   | Ponašanje                                                                                                                                                                                                                    | Izvor                                                               | Posledica za template                                                                                                                                                                                                                                                       |
@@ -40,9 +40,9 @@ ide prvi, a Studio host se zadaje posebno (`STUDIO_HOST`).
   (jedan domen, upstream ponašanje).
 
 Dodato preko upstream-a (env, podrazumevano isto ponašanje): `STUDIO_HOST` (api-gw),
-`STORAGE_BACKEND`, `GLOBAL_S3_ENDPOINT`, `GLOBAL_S3_PROTOCOL`, `GLOBAL_S3_FORCE_PATH_STYLE`,
-`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `TUS_ALLOW_S3_TAGS` (storage) i
-`REALTIME_REGION` (privremeni workaround iz 0.8.3 changelog-a, realtime#2289; vidi `docs/UPGRADE.md`).
+`STORAGE_BACKEND`, `GLOBAL_S3_ENDPOINT`, `GLOBAL_S3_FORCE_PATH_STYLE`,
+`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `TUS_ALLOW_S3_TAGS` (storage).
+`REALTIME_REGION` (workaround iz 0.8.3) je uklonjen u 0.8.6: ispravka je u Realtime-u od 0.8.4.
 
 ## Šta nije pokriveno
 

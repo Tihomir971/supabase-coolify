@@ -136,7 +136,6 @@ Podrazumevano se fajlovi čuvaju lokalno (`storage-data` volumen). Za R2:
 | `AWS_ACCESS_KEY_ID`          | za S3    | prazno  | R2 API token: Access Key ID                                                                          |
 | `AWS_SECRET_ACCESS_KEY`      | za S3    | prazno  | R2 API token: Secret Access Key                                                                      |
 | `TUS_ALLOW_S3_TAGS`          | za R2    | `true`  | `false`: R2 ne podržava `x-amz-tagging`, bez ovoga resumable upload pada                             |
-| `GLOBAL_S3_PROTOCOL`         | opciono  | `https` | Protokol do S3 endpointa                                                                             |
 | `GLOBAL_S3_FORCE_PATH_STYLE` | opciono  | `true`  | Path-style adrese (potrebno za R2/MinIO)                                                             |
 | `STORAGE_TENANT_ID` ⚠       | opciono  | `stub`  | Prefiks ključeva u bucketu. Ostavi `stub`, osim pri prenosu objekata iz instance sa drugim tenant-om |
 | `IMGPROXY_AUTO_WEBP`         | opciono  | `true`  | Image transformacije vraćaju WebP kad ga browser podržava                                            |
@@ -164,10 +163,23 @@ Dodatna šema (npr. `cms_api` za assistant hub): `PGRST_DB_SCHEMAS=public,graphq
 
 ### Realtime
 
-| Varijabla                | Obavezno | Default            | Opis                                                                                                                                                                                                                                                                                                                  |
-| ------------------------ | -------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `REALTIME_REGION`        | opciono  | `us-east-1`        | **Privremeni workaround** iz 0.8.3 changelog-a ([realtime#2289](https://github.com/supabase/realtime/issues/2289)): bez njega Realtime na svakih 10 min restartuje replikaciju i gubi Postgres Changes događaje. Oznaka, ne lokacija servera: ostavi `us-east-1`. Uklanja se iz render-a kad upstream objavi ispravku |
-| `REALTIME_DB_ENC_KEY` ⚠ | opciono  | `supabaserealtime` | Šifruje kredencijale tenant-a u `_realtime`. Promena posle prvog starta lomi Realtime                                                                                                                                                                                                                                 |
+| Varijabla                | Obavezno | Default            | Opis                                                                                  |
+| ------------------------ | -------- | ------------------ | ------------------------------------------------------------------------------------- |
+| `REALTIME_DB_ENC_KEY` ⚠ | opciono  | `supabaserealtime` | Šifruje kredencijale tenant-a u `_realtime`. Promena posle prvog starta lomi Realtime |
+
+**Tenant se resetuje pri svakom startu.** Upstream postavlja `SEED_SELF_HOST: "true"`, pa Realtime pri
+svakom startu kontejnera briše i ponovo pravi tenant iz env-a (`priv/repo/seeds.exs`). Ručne izmene u
+`_realtime.tenants` (npr. `private_only = true`, limiti) se gube, a env varijable za njih ne postoje.
+Template to namerno ne menja: seed drži `JWT_SECRET` i lozinku baze u tenant-u usklađenim posle rotacije.
+
+Zato se zaštita ne oslanja na `private_only`, nego na ovo pravilo: **publikacija `supabase_realtime` ostaje
+prazna**, a aplikacije koriste samo privatne broadcast kanale (`realtime.send(...)` iz triggera + RLS na
+`realtime.messages`). Ako se tabela doda u publikaciju, njeni `postgres_changes` događaji idu i preko javnih
+kanala, a `private_only` koji bi to odbio ne preživi restart. Provera (treba da vrati 0 redova):
+
+```sql
+select schemaname, tablename from pg_publication_tables where pubname = 'supabase_realtime';
+```
 
 ### Novi API ključevi (nepodržano u ovom template-u)
 

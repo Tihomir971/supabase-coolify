@@ -44,7 +44,9 @@ function compare(a: string, b: string): number {
 }
 
 async function latestTag(): Promise<string> {
-	const out = await $`git ls-remote --tags --refs ${REPO} refs/tags/self-hosted/v*`.text();
+	// Pattern passed as an interpolated string so Bun's shell doesn't glob-expand it.
+	const pattern = 'refs/tags/self-hosted/v*';
+	const out = await $`git ls-remote --tags --refs ${REPO} ${pattern}`.text();
 	const tags = out
 		.trim()
 		.split('\n')
