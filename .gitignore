@@ -3,3 +3,4 @@ test/.work/
 *.env
 !.env.example
 test-e2e.log
+test/asb-dev/
